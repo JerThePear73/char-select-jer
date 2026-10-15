@@ -2038,6 +2038,15 @@ charSelect.character_add_moveset_tutorial(CT_JB_JER, "Fuel Building", "Perform t
         return true
     end
 end)
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Boost", "Boost by pressing L", ACT_BOOST)
+local boostTime = 150
+charSelect.character_add_moveset_tutorial(CT_JB_JER, "Boost", function ()
+        return "Boost by pressing L for "..tostring(math.ceil(boostTime/3)/10).." Seconds" 
+    end,
+    function ()
+        if boostTime > 0 and gMarioStates[0].action == ACT_BOOST then
+            boostTime = boostTime - 1
+        end
+        return boostTime <= 0
+    end)
 charSelect.character_add_moveset_tutorial(CT_JB_JER, "Slide Kick", "Press Z while running to Slide Kick", ACT_SLIDE_KICK)
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Breakdown", "Boost and Trick while performing a slide kick to break it down!", ACT_BREAK_DOWN)
+charSelect.character_add_moveset_tutorial(CT_JB_JER, "Breakdown", "Boost and Trick while performing a Slide Kick\nto break it down!", ACT_BREAK_DOWN)
