@@ -15,7 +15,6 @@ ACT_HORT = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_CO
 
 local ANGLE_QUEUE_SIZE = 9
 local SPIN_TIMER_SUCCESSFUL_INPUT = 4
-local fuelMax = 0
 local fuelMaxInc = 100
 local fuelCost = 25
 local comboTimerMax = 35
@@ -29,18 +28,6 @@ local id_bhvMasterCapBox = get_id_from_behavior_name("bhvMasterCapBox")
 local shellHudTimerMax = 70
 local ARG_SHELL_JUMP = 0
 local ARG_SHELL_BUMP = 255
-
-local function pause_check()
-    local m = gMarioStates[0]
-    if is_game_paused() or _G.charSelect.is_menu_open() then
-        return 0
-    elseif m.action == ACT_START_SLEEPING or m.action == ACT_SLEEPING or m.actionTimer < 80 and
-        (m.action == ACT_STAR_DANCE_EXIT or m.action == ACT_STAR_DANCE_NO_EXIT or m.action == ACT_STAR_DANCE_WATER) then
-        return 0.2
-    else
-        return 1
-    end
-end
 
 gJerStates = {}
 for i = 0, MAX_PLAYERS - 1 do

@@ -58,7 +58,6 @@ jerHortHitSounds = {
 jerHortHitSpecialSounds = {
     SOUND_JB_ENEMY_DOWN_1,
     SOUND_JB_ENEMY_DOWN_2,
-    SOUND_JB_ENEMY_DOWN_3,
 }
 
 CHAR_SOUND_TRICK_1  = CHAR_SOUND_MAX + 1
@@ -70,3 +69,17 @@ CHAR_SOUND_GIDDY    = CHAR_SOUND_MAX + 5
 JB_HAT_STATE_OFF  = 0
 JB_HAT_STATE_HEAD = 1
 JB_HAT_STATE_HAND = 2
+
+fuelMax = 0
+
+function pause_check()
+    local m = gMarioStates[0]
+    if is_game_paused() or _G.charSelect.is_menu_open() then
+        return 0
+    elseif m.action == ACT_START_SLEEPING or m.action == ACT_SLEEPING or m.actionTimer < 80 and
+        (m.action == ACT_STAR_DANCE_EXIT or m.action == ACT_STAR_DANCE_NO_EXIT or m.action == ACT_STAR_DANCE_WATER) then
+        return 0.2
+    else
+        return 1
+    end
+end
