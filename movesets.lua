@@ -1,32 +1,20 @@
 if not _G.charSelectExists then return end
 
-local ACT_JERNADO = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR)
-local ACT_DASH = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION)
-local ACT_BOOST = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION)
-local ACT_TRICK = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION)
-local ACT_BREAK_DOWN = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING | ACT_FLAG_ATTACKING)
-local ACT_RAIL_GRIND = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING | ACT_FLAG_INTANGIBLE)
-local ACT_FORCE_STOMP = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_INTANGIBLE)
-local ACT_SCREW_SPIN = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING) -- | ACT_FLAG_INTANGIBLE)
-local ACT_POLE_GRIND = allocate_mario_action(ACT_GROUP_AUTOMATIC | ACT_FLAG_ON_POLE)-- | ACT_FLAG_INTANGIBLE)
-local ACT_EVILSWAG_SHELL_RIDE = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING | ACT_FLAG_RIDING_SHELL)
-local ACT_EVILSWAG_SHELL_JUMP = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_CONTROL_JUMP_HEIGHT | ACT_FLAG_RIDING_SHELL)
+ACT_JERNADO = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR)
+ACT_DASH = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION)
+ACT_BOOST = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION)
+ACT_TRICK = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_ALLOW_VERTICAL_WIND_ACTION)
+ACT_BREAK_DOWN = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING | ACT_FLAG_ATTACKING)
+ACT_RAIL_GRIND = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING | ACT_FLAG_INTANGIBLE)
+ACT_FORCE_STOMP = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_INTANGIBLE)
+ACT_SCREW_SPIN = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING) -- | ACT_FLAG_INTANGIBLE)
+ACT_POLE_GRIND = allocate_mario_action(ACT_GROUP_AUTOMATIC | ACT_FLAG_ON_POLE)-- | ACT_FLAG_INTANGIBLE)
+ACT_EVILSWAG_SHELL_RIDE = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVING | ACT_FLAG_RIDING_SHELL)
+ACT_EVILSWAG_SHELL_JUMP = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_CONTROL_JUMP_HEIGHT | ACT_FLAG_RIDING_SHELL)
+ACT_HORT = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_CONTROL_JUMP_HEIGHT | ACT_FLAG_RIDING_SHELL | ACT_FLAG_INVULNERABLE)
 
 local ANGLE_QUEUE_SIZE = 9
 local SPIN_TIMER_SUCCESSFUL_INPUT = 4
-
-local TEX_JB_IMPACT_FRAME = get_texture_info('jb_impact_frame')
-local TEX_JB_SPEEDOMETER_JER = get_texture_info('jb_speedometer_jer')
-local TEX_JB_METER_JER = get_texture_info('jb_meter')
-local TEX_JB_SHELL = get_texture_info('jb_shell')
-
-local SOUND_JB_TRICK = audio_sample_load("jb_sound_trick.ogg")
-local SOUND_JB_PARRY = audio_sample_load("jb_sound_parry.ogg")
-local SOUND_JB_BAP = audio_stream_load("jb_sound_bap.ogg")
-local SOUND_JB_CROWD = audio_stream_load("jb_sound_crowd.ogg")
-audio_stream_set_volume_channel(SOUND_JB_BAP, MOD_AUDIO_CHANNEL_SFX)
-audio_stream_set_volume_channel(SOUND_JB_CROWD, MOD_AUDIO_CHANNEL_SFX)
-
 local fuelMax = 0
 local fuelMaxInc = 100
 local fuelCost = 25
@@ -44,21 +32,20 @@ local ARG_SHELL_BUMP = 255
 
 local function pause_check()
     local m = gMarioStates[0]
-
-    if m.action == ACT_START_SLEEPING or m.action == ACT_SLEEPING or m.actionTimer < 80 and
-        (m.action == ACT_STAR_DANCE_EXIT or m.action == ACT_STAR_DANCE_NO_EXIT or m.action == ACT_STAR_DANCE_WATER) then
-        return 0.2
-    end
-
     if is_game_paused() or _G.charSelect.is_menu_open() then
         return 0
+    elseif m.action == ACT_START_SLEEPING or m.action == ACT_SLEEPING or m.actionTimer < 80 and
+        (m.action == ACT_STAR_DANCE_EXIT or m.action == ACT_STAR_DANCE_NO_EXIT or m.action == ACT_STAR_DANCE_WATER) then
+        return 0.2
+    else
+        return 1
     end
-
-    return 1
 end
 
 local gJerStates = {}
 for i = 0, MAX_PLAYERS - 1 do
+    gPlayerSyncTable[i].hortActive = 0
+    gPlayerSyncTable[i].jerHatState = 0
     gJerStates[i] = {
         --index = network_global_index_from_local(0),
         canJernado = true,
@@ -95,6 +82,14 @@ for i = 0, MAX_PLAYERS - 1 do
         gfxZ = 0,
         shellX = 0,
         shellZ = 0,
+        hort = {
+            speed = 0,
+            steer = 0,
+            fakeYaw = 0,
+            realYaw = 0,
+            slowpokes = 0,
+            cameraYaw = 0,
+        },
         -- spin
         stickLastAngle = 0,
         spinDirection = 0,
@@ -212,7 +207,7 @@ local comboPhrases = {
     [5]  = "Mediocre.",
     [6]  = "Not Bad.",
     [7]  = "Dude, What?",
-    [8]  = "Darkwoke!",
+    [8]  = "Perchance...",
     [9]  = "Gormful!",
     [10] = "Gnarly!",
     [11] = "Pimpin!",
@@ -262,6 +257,44 @@ local function jerComboAdd(m, e, addcombo, addscore, name, dosound, dostars)
     end
 end
 
+---@param state integer Hat state
+local function jerSetHatState(m, state)
+    local s = gPlayerSyncTable[m.playerIndex]
+    if m.playerIndex == 0 then
+        s.jerHatState = state
+    end
+end
+
+local function jerEndHort(m)
+    local e = gJerStates[m.playerIndex]
+    local s = gPlayerSyncTable[m.playerIndex]
+    if s.hortActive == 0 or m.playerIndex ~= 0 then return end
+    s.hortActive = 0
+    e.hort.slowpokes = 0
+    audio_stream_stop(MUSIC_JB_HORT_LOOP)
+    audio_stream_play(MUSIC_JB_HORT_END, false, pause_check())
+    m.capTimer = 1
+    jerSetHatState(m, JB_HAT_STATE_OFF)
+end
+
+---@param m MarioState
+---@param offY integer Y offset from mario's position
+---@param scale integer size of the particle
+---@param yaw integer angle from 180 degrees of mario's angle
+---@param velHorz integer o.oForwardVel
+---@param velVert integer o.oVelY
+local function jerDoBoostParticles(m, offY, scale, yaw, velHorz, velVert)
+    local offHorz = m.forwardVel
+    local trailX = m.pos.x + (offHorz * sins(m.faceAngle.y))
+    local trailZ = m.pos.z + (offHorz * coss(m.faceAngle.y))
+    spawn_non_sync_object(id_bhvShrinkParticle, E_MODEL_RED_FLAME, trailX, m.pos.y + offY, trailZ, function(o)
+        o.oBehParams    = scale or 1
+        o.oMoveAngleYaw = m.faceAngle.y + 0x8000 + (yaw or 0)
+        o.oForwardVel   = velHorz or 0
+        o.oVelY         = velVert or 0
+    end)
+end
+
 ------------------
 -- CUSTOM MOVES --
 ------------------
@@ -281,6 +314,14 @@ local trickTableShell = {
     [1] = {name = "Ollie King",     anim = "jb_anim_trick_shell_2",     hand = MARIO_HAND_RIGHT_OPEN,   marioRotY = 0x25000,    shellRotX = 0,          shellRotZ = 0},
     [2] = {name = "Pocket Change",  anim = "jb_anim_trick_shell_1",     hand = MARIO_HAND_OPEN,         marioRotY = 0,          shellRotX = 0,          shellRotZ = 0x25000},
     [3] = {name = "Early Turt",     anim = "jb_anim_trick_shell_1",     hand = MARIO_HAND_OPEN,         marioRotY = 0,          shellRotX = 0x20000,    shellRotZ = 0},
+}
+local trickTableHort = {
+    [5]  = "Greenhorn",
+    [10] = "Ranch Hand",
+    [15] = "Texas Roadhouse",
+    [20] = "Highwayman",
+    [25] = "Crazy Shane",
+    [30] = "JOYRIDE OUTLAW",
 }
 
 local function act_jernado(m)
@@ -357,7 +398,14 @@ local function act_dash(m)
     end
     if m.actionTimer > 0 and m.actionTimer < 15 then
         play_sound(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject)
-        set_mario_particle_flags(m, PARTICLE_FIRE, 0)
+        jerDoBoostParticles(m,
+            140,
+            2,
+            math.random(-0x1500, 0x1500),
+            math.random(30, 35),
+            math.random(-20, 20)
+        )
+        --set_mario_particle_flags(m, PARTICLE_FIRE, 0)
     end
 
     m.actionTimer = m.actionTimer + 1
@@ -369,8 +417,6 @@ local function act_boost(m)
     local e = gJerStates[m.playerIndex]
     local metalCheck = m.flags & MARIO_METAL_CAP ~= 0
 
-    play_sound(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject)
-    set_mario_particle_flags(m, PARTICLE_FIRE, 0)
     m.marioBodyState.handState = MARIO_HAND_OPEN
 
     if m.actionTimer <= 7 then
@@ -379,6 +425,16 @@ local function act_boost(m)
             set_mario_particle_flags(m, PARTICLE_VERTICAL_STAR, 0)
         end
     else
+        play_sound(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject)
+        jerDoBoostParticles(m,
+                80,
+                4,
+                math.random(-0x1000, 0x1000),
+                math.random(30, 35),
+                math.random(0, 30)
+            )
+        --set_mario_particle_flags(m, PARTICLE_FIRE, 0)
+
         smlua_anim_util_set_animation(m.marioObj, "jb_anim_boost_steer")
         mario_set_forward_vel(m, e.boostSpeed)
 
@@ -402,8 +458,14 @@ local function act_boost(m)
         m.marioObj.header.gfx.animInfo.animID = -1
     end
 
+    if e.boostSpeed < 30 then
+        e.boostSpeed = 30
+    elseif e.boostSpeed < 73 then
+        e.boostSpeed = e.boostSpeed + 1
+    end
+
     m.vel.y = math.clamp((m.vel.y + 3), -20, 0)
-    e.boostSpeed = math.clamp((e.boostSpeed + 1), 30, metalCheck and 100 or 73)
+    --e.boostSpeed = math.clamp((e.boostSpeed + 1), 30, metalCheck and 100 or 73)
     m.faceAngle.y = approach_s16_symmetric(m.faceAngle.y, m.intendedYaw, 0x200)
     m.marioObj.header.gfx.pos.y = m.pos.y - 50
     m.peakHeight = m.pos.y
@@ -413,10 +475,8 @@ local function act_boost(m)
         m.pos.y = m.waterLevel + 50
         m.vel.y = 0
         spawn_non_sync_object(id_bhvWaterSplash, E_MODEL_WATER_SPLASH, m.pos.x, m.waterLevel, m.pos.z, function(oSplash)
-        
         end)
         spawn_non_sync_object(id_bhvWaterSplash, E_MODEL_WATER_SPLASH, m.pos.x - m.vel.x*0.5, m.waterLevel, m.pos.z - m.vel.z*0.5, function(oSplash)
-        
         end)
     elseif m.pos.y < (m.floorHeight + 50) then
         m.pos.y = m.floorHeight + 50
@@ -452,11 +512,18 @@ local function act_trick(m)
     local stepResult = common_air_action_step(m, ACT_FREEFALL_LAND_STOP, CHAR_ANIM_BREAKDANCE, AIR_STEP_NONE)
     if stepResult == AIR_STEP_LANDED then
         m.actionArg = 0
+        if m.input & INPUT_Z_DOWN ~= 0 then
+            set_mario_action(m, ACT_SLIDE_KICK_SLIDE, 0)
+        end
     end
     if m.actionTimer == 20 then
         set_mario_action(m, ACT_FREEFALL, 0)
         --m.action == ACT_FREEFALL
         --m.actionArg = 0
+    end
+    if m.input & INPUT_Z_PRESSED ~= 0 and m.vel.y > -70 then
+        set_mario_particle_flags(m, PARTICLE_HORIZONTAL_STAR, 0)
+        m.vel.y = -75
     end
 
     if m.vel.y < 0 then m.vel.y = m.vel.y + 1 end
@@ -547,7 +614,7 @@ hook_mario_action(ACT_BREAK_DOWN, act_break_down)
 local function act_rail_grind(m)
     local e = gJerStates[m.playerIndex]
     local intendedDYaw = math.s16(m.intendedYaw - m.faceAngle.y)
-    local speed = 45
+    local speed = m.forwardVel < 45 and 45 or m.forwardVel
 
     --center_free_camera()
     --center_rom_hack_camera()
@@ -628,7 +695,8 @@ local function act_rail_grind(m)
         end
     else
         m.vel.y = 10
-        m.forwardVel = 40
+        m.forwardVel = m.forwardVel --40
+        play_character_sound(m, CHAR_SOUND_WHOA)
         return set_mario_action(m, ACT_FREEFALL, 0)
     end
 
@@ -780,7 +848,14 @@ local function act_pole_grind(m)
     end
 
     if m.actionTimer < 15 then
-        set_mario_particle_flags(m, PARTICLE_FIRE, 0)
+        jerDoBoostParticles(m,
+            0,
+            2,
+            math.random(-0x1500, 0x1500),
+            math.random(30, 35),
+            math.random(-20, 20)
+        )
+        --set_mario_particle_flags(m, PARTICLE_FIRE, 0)
     elseif m.actionTimer % 5 == 0 then
         jerComboAdd(m, e, 0, trickPoints["grind"], "Just One Wing", 0, false)
     end
@@ -881,7 +956,14 @@ local function act_evilswag_shell_ride(m)
     if e.shellBoost > 0 then
         e.shellBoost = e.shellBoost - 1
         play_sound(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject)
-        set_mario_particle_flags(m, PARTICLE_FIRE, 0)
+        jerDoBoostParticles(m,
+            160,
+            3,
+            math.random(-0x4000, -0x2000),
+            math.random(30, 35),
+            math.random(-20, 20)
+        )
+        --set_mario_particle_flags(m, PARTICLE_FIRE, 0)
     end
     mario_set_forward_vel(m, math.clamp(m.forwardVel, -64, 64) + e.shellBoost)
 
@@ -1029,6 +1111,139 @@ local function act_evilswag_shell_jump(m)
     return 0
 end
 hook_mario_action(ACT_EVILSWAG_SHELL_JUMP, act_evilswag_shell_jump, INT_FAST_ATTACK_OR_SHELL)
+
+local function act_hort(m)
+    local e = gJerStates[m.playerIndex]
+    local s = gPlayerSyncTable[m.playerIndex]
+    local stepResult = nil
+    local turnRate = -10
+    local animRate = 16
+    local addSpeed = 0.2
+
+    if m.playerIndex == 0 then
+        if s.hortActive == 0 then
+            m.forwardVel = e.hort.speed
+            m.faceAngle.y = e.hort.fakeYaw
+            spawn_mist_particles()
+            return set_mario_action(m, ACT_FORWARD_ROLLOUT, 0)
+        end
+    end
+    if m.playerIndex == 0 and m.capTimer <= 1 then
+        jerEndHort(m)
+    end
+
+    if m.actionState == 0 then
+        if m.actionTimer == 0 then
+            m.marioObj.header.gfx.animInfo.animID = -1
+            e.hort.slowpokes = 0
+        end
+        set_mario_animation(m, MARIO_ANIM_BREAKDANCE)
+        smlua_anim_util_set_animation(m.marioObj, "jb_anim_hort_start")
+        jerSetHatState(m, JB_HAT_STATE_HAND)
+        e.hort.speed = 0
+        e.hort.steer = 0
+        m.vel.x = 0
+        m.vel.y = 0
+        m.vel.z = 0
+        m.forwardVel = 0
+        if m.actionTimer == 24 then
+            spawn_mist_particles()
+            play_character_sound(m, CHAR_SOUND_TWIRL_BOUNCE)
+            m.actionState = 1
+            m.actionArg = 1
+            --m.faceAngle.y = m.intendedYaw
+            e.hort.realYaw = m.faceAngle.y
+            e.hort.fakeYaw = m.faceAngle.y
+            m.vel.y = 40
+            e.hort.speed = 40
+        end
+    end
+
+    if m.actionState == 1 then
+        --e.prevPosY = m.pos.y
+        if m.actionArg == 0 then
+            --set_mario_animation(m, MARIO_ANIM_SLIDING_ON_BOTTOM_WITH_LIGHT_OBJ)
+            jerSetHatState(m, JB_HAT_STATE_HEAD)
+            set_mario_anim_with_accel(m, MARIO_ANIM_RUNNING_UNUSED, math.clamp(e.hort.speed * 0x300 * animRate, 0x1000 * animRate, 0x10000 * animRate))
+            stepResult = perform_ground_step(m)
+            if stepResult == GROUND_STEP_LEFT_GROUND then
+                m.actionArg = 1
+                m.vel.y = -10
+                m.marioObj.header.gfx.animInfo.animID = -1
+            elseif m.input & INPUT_A_PRESSED ~= 0 then
+                m.actionArg = 2
+                e.hort.steer = 0
+                m.vel.y = 40 + (e.hort.speed/4)
+                m.marioObj.header.gfx.animInfo.animID = -1
+                play_character_sound(m, CHAR_SOUND_YAH_WAH_HOO)
+            elseif m.input & INPUT_Z_DOWN ~= 0 and e.hort.speed > 10 then
+                e.hort.speed = math.lerp(e.hort.speed, -10, 0.1)
+            end
+            if e.hort.speed > 45 then
+                if m.actionTimer % 2 == 0 then
+                    set_mario_particle_flags(m, PARTICLE_MIST_CIRCLE, 0)
+                end
+            else
+                set_mario_particle_flags(m, PARTICLE_DUST, 0)
+                addSpeed = 2
+            end
+            if e.hort.speed >= 59.8 then
+                smlua_anim_util_set_animation(m.marioObj, "jb_anim_hort_ride_fast")
+                jerSetHatState(m, JB_HAT_STATE_HAND)
+            else
+                smlua_anim_util_set_animation(m.marioObj, "jb_anim_hort_ride")
+                jerSetHatState(m, JB_HAT_STATE_HEAD)
+            end
+            if m.marioObj.header.gfx.animInfo.animFrame == 0 then
+                audio_stream_play(SOUND_JB_HORT_GALLOP, true, pause_check())
+            end
+            local cameraFactor = math.clamp(((1000/dist_between_object_and_point(m.marioObj, gLakituState.pos.x, gLakituState.pos.y, gLakituState.pos.z)) * 0.3) + 0.4, 0.2, 0.7)
+            audio_stream_set_frequency(SOUND_JB_HORT_GALLOP, math.clamp((e.hort.speed/120) + 0.8, 0.5, 2))
+            audio_stream_set_volume(SOUND_JB_HORT_GALLOP, pause_check() * cameraFactor)
+            m.marioObj.header.gfx.angle.z = e.hort.steer * -5
+            --m.marioObj.header.gfx.angle.x = 0x2000
+            --m.marioObj.header.gfx.pos.y = m.pos.y + 100 + math.sin(m.actionTimer * (m.input & INPUT_Z_DOWN ~= 0 and 0.6 or 1.3)) * 15
+        else
+            set_mario_animation(m, MARIO_ANIM_DOUBLE_JUMP_RISE)
+            smlua_anim_util_set_animation(m.marioObj, "jb_anim_hort_jump")
+            jerSetHatState(m, JB_HAT_STATE_HEAD)
+            stepResult = perform_air_step(m, 0)
+            if stepResult == AIR_STEP_LANDED then
+                m.vel.y = 0
+                m.actionArg = 0
+            elseif stepResult == AIR_STEP_HIT_WALL and e.hort.speed > 20 then
+                m.vel.y = 5
+                e.hort.speed = -20
+                play_sound(SOUND_ACTION_BOUNCE_OFF_OBJECT, m.marioObj.header.gfx.cameraToObject)
+                set_mario_particle_flags(m, PARTICLE_VERTICAL_STAR, 0)
+            end
+            e.hort.speed = e.hort.speed * 0.99
+            if m.actionArg == 2 and m.vel.y > 10 then
+                if m.input & INPUT_A_DOWN ~= 0 then
+                    m.vel.y = m.vel.y + 1
+                else
+                    m.vel.y = m.vel.y * 0.2
+                end
+            end
+            turnRate = -0x2
+            addSpeed = 0
+        end
+        if m.playerIndex == 0 then
+            e.hort.speed = math.clamp(e.hort.speed + addSpeed, -40, 60)--math.clamp((e.hort.speed - 0.2 + (e.prevPosY - m.pos.y)/3), 30, 200)
+            e.hort.steer = math.lerp(e.hort.steer, m.controller.stickX * turnRate, 0.2)
+            e.hort.realYaw = math.lerp(e.hort.realYaw, e.hort.fakeYaw, 0.15)
+            e.hort.fakeYaw = e.hort.fakeYaw + e.hort.steer
+        end
+        mario_set_forward_vel(m, e.hort.speed)
+        m.faceAngle.y = e.hort.realYaw
+        m.marioObj.header.gfx.angle.y = e.hort.fakeYaw
+    end
+
+    m.marioBodyState.handState = MARIO_HAND_FISTS
+    m.actionTimer = m.actionTimer + 1
+    return 0
+end
+hook_mario_action(ACT_HORT, act_hort, INT_FAST_ATTACK_OR_SHELL)
 
 local FORCE_STOMP_STATE_INIT = 0
 local FORCE_STOMP_STATE_STALL = 1
@@ -1278,9 +1493,10 @@ local function act_force_stomp(m)
     local o = m.interactObj
     if not o then return end
     local forceStompFunc = obj_get_force_stomp_func(o) or bhv_force_stomp_genaric
+    local anim = m.actionArg > 0 and "jb_anim_stomp_fish" or "jb_anim_stomp"
 
     set_mario_animation(m, MARIO_ANIM_GROUND_POUND_LANDING)
-    smlua_anim_util_set_animation(m.marioObj, "jb_anim_stomp")
+    smlua_anim_util_set_animation(m.marioObj, anim)
     m.marioBodyState.handState = MARIO_HAND_OPEN
     if not o then return end
     if m.actionState == 0 then
@@ -1350,12 +1566,14 @@ local comboPreserveActions = {
     [ACT_WARP_DOOR_SPAWN]       = true,
     [ACT_DISAPPEARED]           = true,
     [ACT_EVILSWAG_SHELL_RIDE]   = true,
+    [ACT_HORT]                  = true,
 }
 
 local actionChecks = nil
 local isKirby = false
 local function jb_update(m)
     local e = gJerStates[m.playerIndex]
+    local s = gPlayerSyncTable[m.playerIndex]
     e.isKirby = isKirby
     local capCheck = m.flags & MARIO_CAP_ON_HEAD ~= 0
     actionChecks = {
@@ -1461,7 +1679,14 @@ local function jb_update(m)
         end
         if m.controller.buttonDown & L_TRIG ~= 0 and e.fuel > 0 and m.forwardVel > 0 and capCheck then
             play_sound(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject)
-            set_mario_particle_flags(m, PARTICLE_FIRE, 0)
+            jerDoBoostParticles(m,
+                30,
+                3,
+                math.random(-0x800, 0x800),
+                math.random(20, 25),
+                math.random(0, 30)
+            )
+            --set_mario_particle_flags(m, PARTICLE_FIRE, 0)
             if m.forwardVel < 73 then
                 m.slideVelZ = m.vel.z * 1.1
                 m.slideVelX = m.vel.x * 1.1
@@ -1604,11 +1829,73 @@ local function jb_update(m)
         e.hasShell = false
         e.shellHudTimer = shellHudTimerMax
     end
+
+    -- hort
+    if s.hortActive == 1 then
+        if m.action ~= ACT_HORT then
+            jerEndHort(m)
+        else
+            m.marioBodyState.modelState = m.marioBodyState.modelState & ~MODEL_STATE_METAL
+        end
+    end
+
+    if m.playerIndex == 0 and not charSelect.is_menu_open() then -- hort cam!!!
+        if m.action == ACT_HORT then
+            local cameraOffset = 800
+            local rate = 0.2
+            local height = m.actionState == 1 and 250 or 150
+            local hortCam = {
+                pos = {
+                    x = m.pos.x + (-cameraOffset * sins(m.faceAngle.y + e.hort.cameraYaw)),
+                    y = m.pos.y + 400,
+                    z = m.pos.z + (-cameraOffset * coss(m.faceAngle.y + e.hort.cameraYaw)),
+                },
+                focus = {
+                    x = m.pos.x,
+                    y = math.lerp(gLakituState.focus.y, m.pos.y + height, 0.4),
+                    z = m.pos.z,
+                },
+                cameraYaw = 0,
+            }
+            if m.actionState == 0 then
+                camera_freeze()
+                e.hort.cameraYaw = 0
+                approach_vec3f_asymptotic(gLakituState.pos, hortCam.pos, rate, rate, rate)
+                approach_vec3f_asymptotic(gLakituState.focus, hortCam.focus, rate, rate, rate)
+            else
+                if m.controller.buttonDown & Y_BUTTON ~= 0
+                --or charSelect.is_menu_open() 
+                then
+                    hortCam.cameraYaw = 0x8000
+                end
+                vec3f_copy(gLakituState.pos, hortCam.pos)
+                vec3f_copy(gLakituState.focus, hortCam.focus)
+                e.hort.cameraYaw = math.lerp(e.hort.cameraYaw, hortCam.cameraYaw, 0.3)
+                --gLakituState.yaw = m.faceAngle.y
+            end
+            vec3f_copy(m.area.camera.pos, gLakituState.pos)
+            vec3f_copy(gLakituState.curPos, gLakituState.pos)
+            vec3f_copy(gLakituState.goalPos, gLakituState.pos)
+            vec3f_copy(gLakituState.curFocus, gLakituState.focus)
+            vec3f_copy(gLakituState.goalFocus, gLakituState.focus)
+        else
+            camera_unfreeze() -- char select menu fucks up camera for some reason
+        end
+    end
 end
-_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_MARIO_UPDATE, jb_update)
+
+local function jb_game_update()
+    local m = gMarioStates[0]
+    audio_stream_set_volume(MUSIC_JB_HORT_LOOP, pause_check())
+    audio_stream_set_volume(MUSIC_JB_HORT_END, pause_check())
+    -- if audio_stream_get_position(MUSIC_JB_HORT_END) > (11025 * 2.915) then
+    --     stop_cap_music()
+    -- end
+end
 
 local function jb_set_action(m)
     local e = gJerStates[m.playerIndex]
+    local s = gPlayerSyncTable[m.playerIndex]
     local capCheck = m.flags & MARIO_CAP_ON_HEAD ~= 0
 
     e.perfectTimer = 0
@@ -1685,8 +1972,12 @@ local function jb_set_action(m)
     elseif m.action == ACT_RIDING_SHELL_GROUND then
         return set_mario_action(m, ACT_EVILSWAG_SHELL_RIDE, 0)
     end
+
+    -- hat
+    if m.prevAction == ACT_HORT then
+        jerSetHatState(m, JB_HAT_STATE_OFF)
+    end
 end
-_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ON_SET_MARIO_ACTION, jb_set_action)
 
 local function jb_before_set_action(m, act)
     local e = gJerStates[m.playerIndex]
@@ -1716,7 +2007,6 @@ local function jb_before_set_action(m, act)
         return set_mario_action(m, ACT_TRICK, math.random(0, #trickTable))
     end
 end
-_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_BEFORE_SET_MARIO_ACTION, jb_before_set_action)
 
 local function jb_before_phys_step(m)
     -- faster swimming
@@ -1727,9 +2017,94 @@ local function jb_before_phys_step(m)
         m.vel.z = m.vel.z * mult
     end
 end
-_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_BEFORE_PHYS_STEP, jb_before_phys_step)
 
-local function jb_interact(m, o, int)
+local function jb_on_interact(m, o, int)
+    local e = gJerStates[m.playerIndex]
+    local s = gPlayerSyncTable[m.playerIndex]
+    if obj_has_behavior_id(o, id_bhvMetalCap) ~= 0 and m.playerIndex == 0 then
+        if s.hortActive == 0 then
+            s.hortActive = 1
+            m.capTimer = 30 * 30
+            m.health = 0x0880
+            m.flags = m.flags & ~MARIO_CAP_IN_HAND
+            m.flags = m.flags | MARIO_CAP_ON_HEAD
+            audio_stream_play(MUSIC_JB_HORT_LOOP, false, pause_check())
+            play_character_sound(m, CHAR_SOUND_GIDDY)
+            set_mario_action(m, ACT_HORT, 0)
+            m.actionTimer = -1
+        end
+        stop_cap_music()
+        play_cap_music(0)
+    end
+
+    if s.hortActive == 1
+    --and m.playerIndex == 0
+    then
+        if obj_has_behavior_id(o, id_bhvDoor) ~= 0
+        or obj_has_behavior_id(o, id_bhvBowlingBall) ~= 0
+        or obj_has_behavior_id(o, id_bhvPitBowlingBall) ~= 0
+        or obj_has_behavior_id(o, id_bhvMessagePanel) ~= 0
+        or obj_has_behavior_id(o, id_bhvBreakableBoxSmall) ~= 0
+        then
+            play_sound(SOUND_GENERAL_BREAK_BOX, m.marioObj.header.gfx.cameraToObject)
+            spawn_triangle_break_particles(30, 138, 3, 4)
+            o.oInteractStatus = o.oInteractStatus | INT_STATUS_WAS_ATTACKED
+            obj_mark_for_deletion(o)
+        end
+        if obj_has_behavior_id(o, id_bhvBigBoulder) ~= 0
+        or obj_has_behavior_id(o, id_bhvChainChomp) ~= 0
+        then
+            play_sound(SOUND_GENERAL_BREAK_BOX, m.marioObj.header.gfx.cameraToObject)
+            spawn_triangle_break_particles(30, 138, 5, 4)
+            spawn_mist_particles()
+            o.oInteractStatus = o.oInteractStatus | INT_STATUS_WAS_ATTACKED
+            obj_mark_for_deletion(o)
+        end
+        if obj_has_behavior_id(o, id_bhvBreakableBox) ~= 0 then
+            o.oInteractStatus = INT_STATUS_INTERACTED | INT_STATUS_WAS_ATTACKED
+        end
+        if obj_has_behavior_id(o, id_bhvBobomb) ~= 0 and o.oAction ~= BOBOMB_ACT_LAUNCHED then
+            o.oAction = BOBOMB_ACT_LAUNCHED
+            o.oMoveAngleYaw = o.oMoveAngleYaw - 0x8000
+            o.oVelY = 45
+            o.oInteractStatus = o.oInteractStatus | INT_STATUS_WAS_ATTACKED
+            play_sound(SOUND_ACTION_BOUNCE_OFF_OBJECT, m.marioObj.header.gfx.cameraToObject)
+        end
+        if obj_has_behavior_id(o, id_bhvMrI) ~= 0 then
+            spawn_mist_particles_with_sound(SOUND_OBJ_MRI_DEATH)
+            o.oInteractStatus = o.oInteractStatus | INT_STATUS_WAS_ATTACKED
+            obj_mark_for_deletion(o)
+        end
+        if int == INTERACT_BULLY then
+            o.oForwardVel = e.hort.speed + 30
+            o.oVelY = 60
+        end
+
+        if o.oInteractStatus & INT_STATUS_WAS_ATTACKED ~= 0 and o.oIntangibleTimer ~= -1 then
+            if m.playerIndex == 0 then
+                m.capTimer = m.capTimer + 60
+            end
+            e.hort.slowpokes = e.hort.slowpokes + 1
+            local hortTrickName = "Slowpoke x"..tostring(e.hort.slowpokes)
+            if trickTableHort[e.hort.slowpokes] then
+                hortTrickName = trickTableHort[e.hort.slowpokes]
+                play_character_sound(m, CHAR_SOUND_YEEHAW)
+            elseif e.hort.slowpokes > 30 then
+                hortTrickName = "JOYRIDE OUTLAW x"..tostring(e.hort.slowpokes - 30)
+            end
+            jerComboAdd(m, e, 1, 10, hortTrickName, 0, false)
+            set_mario_particle_flags(m, PARTICLE_VERTICAL_STAR, 0)
+            audio_sample_play(jerHortHitSounds[math.random(#jerHortHitSounds)], m.pos, pause_check())
+            local yell = math.random(8)
+            if jerHortHitSpecialSounds[yell] then
+                audio_sample_play(jerHortHitSpecialSounds[yell], m.pos, pause_check())
+            end
+            o.oIntangibleTimer = -1
+        end
+    end
+end
+
+local function jb_allow_interact(m, o, int)
     if (m.action == ACT_TRICK or (m.action == ACT_SLIDE_KICK_SLIDE and m.actionArg ~= 0 and m.actionTimer < 11)) and obj_get_force_stomp_func(o) then
         local crack = m.prevAction == ACT_BREAK_DOWN and m.forwardVel > 35
         m.interactObj = o
@@ -1737,8 +2112,19 @@ local function jb_interact(m, o, int)
         return false
     end
     if m.action == ACT_FORCE_STOMP then return false end
+    if m.action == ACT_HORT then
+        if int == INTERACT_POLE or int == INTERACT_TORNADO then
+            return false
+        end
+    end
+    if int == INTERACT_BULLY and (o.oAction == BULLY_ACT_LAVA_DEATH or o.oAction == BULLY_ACT_DEATH_PLANE_DEATH) then
+        return false
+    end
 end
-_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ALLOW_INTERACT, jb_interact)
+
+local function jb_death(m)
+    jerEndHort(m)
+end
 
 local function jb_hazard(m, type)
     if m.flags & MARIO_METAL_CAP ~= 0 and type == SURFACE_BURNING then
@@ -1747,8 +2133,10 @@ local function jb_hazard(m, type)
         end
         return false
     end
+    if m.action == ACT_HORT then
+        return false
+    end
 end
-_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ALLOW_HAZARD_SURFACE, jb_hazard)
 
 local function jb_hud()
     local m = gMarioStates[0]
@@ -1769,25 +2157,7 @@ local function jb_hud()
 
     -- DEBUG HUD
     --djui_hud_print_text(("e.screwSpeed = "..tostring(e.screwSpeed)), 75, 175, 1)
-    --djui_hud_print_text(("e.fuel = "..tostring(e.fuel)), 75, 200, 1)
-    --djui_hud_print_text(("e.combo = "..tostring(e.combo)), 75, 225, 1)
-    --djui_hud_print_text(("m.floor.normal.x = "..tostring(m.floor.normal.x)), 75, 250, 1)
-    --djui_hud_print_text(("m.floor.normal.y = "..tostring(m.floor.normal.y)), 75, 275, 1)
-    --djui_hud_print_text(("m.floor.normal.z = "..tostring(m.floor.normal.z)), 75, 300, 1)
-    --djui_hud_print_text(("intendedDYaw = "..tostring(math.s16(m.intendedYaw - m.faceAngle.y))), 75, 325, 1)
-    --djui_hud_print_text(("m.actionTimer = "..tostring(m.actionTimer)), 75, 350, 1)
-    --djui_hud_print_text(("m.actionArg = "..tostring(m.actionArg)), 75, 375, 1)
-    --djui_hud_print_text(("animFrame = "..tostring(m.marioObj.header.gfx.animInfo.animFrame)), 75, 400, 1)
-
-    --djui_hud_print_text(("width = "..tostring(width)), 75, 175, 1)
-    --djui_hud_print_text(("height = "..tostring(height)), 75, 200, 1)
-    --djui_hud_print_text(("m.wall.vertex1.x = "..tostring(m.wall.vertex1.x)), 700, 100, 1)
-    --djui_hud_print_text(("m.wall.vertex1.y = "..tostring(m.wall.vertex1.y)), 700, 125, 1)
-    --djui_hud_print_text(("m.wall.vertex1.z = "..tostring(m.wall.vertex1.z)), 700, 150, 1)
-    --djui_hud_print_text(("m.wall.vertex3.x = "..tostring(m.wall.vertex3.x)), 1000, 100, 1)
-    --djui_hud_print_text(("m.wall.vertex3.y = "..tostring(m.wall.vertex3.y)), 1000, 125, 1)
-    --djui_hud_print_text(("m.wall.vertex3.z = "..tostring(m.wall.vertex3.z)), 1000, 150, 1)
-    --end
+    --djui_hud_print_text(("cameraFactor = "..tostring(((1000/dist_between_object_and_point(m.marioObj, gLakituState.pos.x, gLakituState.pos.y, gLakituState.pos.z)) * 0.3) + 0.2)), 75, 175, 1)
 
     local shellHudPosTarget = -160
     djui_hud_render_texture_tile(TEX_JB_SHELL, e.shellHudPos, height/2, 2, 4, 0, e.hasShell and 16 or 0, 32, 16)
@@ -1915,6 +2285,13 @@ local function jb_hud()
         djui_hud_print_text("NEW HIGHSCORE!", halfW - tW*1.5, height - 200 - 48*HSfactor, 3, 3*HSfactor)
     end
 
+    if m.action == ACT_HORT then
+        local hortDurr = tostring(math.ceil(m.capTimer/30))
+        djui_hud_set_color(255, 255, 255, 255)
+        djui_hud_set_font(FONT_HUD)
+        djui_hud_print_text(hortDurr, halfW - 12 - (24 * #hortDurr), 150, 4, 4)
+    end
+
     local posOut = gVec3fZero()
 
     if (m.action == ACT_FORCE_STOMP or m.action == ACT_SCREW_SPIN) and m.actionArg == 1 then
@@ -1978,7 +2355,18 @@ local function jb_hud()
         e.needleAngle = e.needleAngle - 5
     end
 end
+
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_MARIO_UPDATE, jb_update)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_UPDATE, jb_game_update)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ON_SET_MARIO_ACTION, jb_set_action)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_BEFORE_SET_MARIO_ACTION, jb_before_set_action)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_BEFORE_PHYS_STEP, jb_before_phys_step)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ON_INTERACT, jb_on_interact)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ALLOW_INTERACT, jb_allow_interact)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ON_DEATH, jb_death)
+_G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ALLOW_HAZARD_SURFACE, jb_hazard)
 _G.charSelect.character_hook_moveset(CT_JB_JER, HOOK_ON_HUD_RENDER_BEHIND, jb_hud)
+
 
 local function save_highscore()
     local m = gMarioStates[0]
@@ -1998,6 +2386,7 @@ charSelect.hook_on_character_change(function()
     local m = gMarioStates[0]
     local e = gJerStates[m.playerIndex]
     e.shellHudTimer = shellHudTimerMax
+    jerEndHort(m)
 end)
 
 local function mod_compatibility()
@@ -2029,24 +2418,3 @@ local function mod_compatibility()
     end
 end
 hook_event(HOOK_ON_MODS_LOADED, mod_compatibility)
-
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Dash", "Dash by pressing A in the air", ACT_DASH)
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Trick", "Press B while airborne to perform a trick", ACT_TRICK)
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Fuel Building", "Perform tricks to fuel your Boost Meter\nComboing tricks gives you more fuel", function()
-    local e = gJerStates[0]
-    if e.fuel >= fuelMax then
-        return true
-    end
-end)
-local boostTime = 150
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Boost", function ()
-        return "Boost by pressing L for "..tostring(math.ceil(boostTime/3)/10).." Seconds" 
-    end,
-    function ()
-        if boostTime > 0 and gMarioStates[0].action == ACT_BOOST then
-            boostTime = boostTime - 1
-        end
-        return boostTime <= 0
-    end)
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Slide Kick", "Press Z while running to Slide Kick", ACT_SLIDE_KICK)
-charSelect.character_add_moveset_tutorial(CT_JB_JER, "Breakdown", "Boost and Trick while performing a Slide Kick\nto break it down!", ACT_BREAK_DOWN)

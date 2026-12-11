@@ -25,31 +25,6 @@ local TEX_ART_JB_JER = get_texture_info('jb_graffiti_jer')
 local TEX_HEALTH_JB_JER = get_texture_info('jb_hud_health_jer')
 local TEX_HEALTH_PIE = get_texture_info('jb_hud_health_pie')
 
--- Sound --
-local SOUND_MENU_THEME_JB_JER = audio_stream_load('jb_menu_theme.ogg')
-local SOUND_METAL_CAP_JB_JER = audio_stream_load("jb_music_metal.ogg")
-local SOUND_VANISH_CAP_JB_JER = audio_stream_load("jb_music_vanish.ogg")
-local SOUND_WING_CAP_JB_JER = audio_stream_load("jb_music_wing.ogg")
-local SOUND_SHELL_JB_JER = audio_stream_load("jb_music_shell.ogg")
-local BITRATE = 22050
-
-local jerCapThemes = {
-    [0] = {stream = SOUND_METAL_CAP_JB_JER,     start = BITRATE * 1.684, finish = BITRATE * 48.021},
-    [1] = {stream = SOUND_VANISH_CAP_JB_JER,    start = BITRATE * 1.684, finish = BITRATE * 48.021},
-    [2] = {stream = SOUND_SHELL_JB_JER,         start = BITRATE * 1.684, finish = BITRATE * 48.021},
-    [3] = {stream = SOUND_WING_CAP_JB_JER,      start = BITRATE * 1.840, finish = BITRATE * 52.752},
-}
-for i = 0, #jerCapThemes - 1 do
-    audio_stream_set_loop_points(jerCapThemes[i].stream, jerCapThemes[i].start, jerCapThemes[i].finish)
-    audio_stream_set_looping(jerCapThemes[i].stream, true)
-end
-
-CHAR_SOUND_TRICK_1  = CHAR_SOUND_MAX + 1
-CHAR_SOUND_TRICK_2  = CHAR_SOUND_MAX + 2
-CHAR_SOUND_YEEHAW   = CHAR_SOUND_MAX + 3
-CHAR_SOUND_SPINJUMP = CHAR_SOUND_MAX + 4
-CHAR_SOUND_GIDDY    = CHAR_SOUND_MAX + 5
-
 VOICETABLE_JB_JER = { -- Voices from Scooter and other male characters from Lego Racers (1999)
     [CHAR_SOUND_ATTACKED] = {'jb_jer_no.ogg', 'jb_jer_ouch.ogg'},
     [CHAR_SOUND_COUGHING1] = nil,
@@ -311,7 +286,7 @@ local function on_character_select_load()
     --charSelect.character_add_caps(E_MODEL_JB_JER, CAP_JB_JER)
     charSelect.character_add_voice(E_MODEL_JB_JER, VOICETABLE_JB_JER)
     charSelect.character_add_graffiti(CT_JB_JER, TEX_ART_JB_JER)
-    charSelect.character_add_menu_instrumental(CT_JB_JER, SOUND_MENU_THEME_JB_JER)
+    charSelect.character_add_menu_instrumental(CT_JB_JER, MUSIC_JB_MENU)
     charSelect.character_add_health_meter(CT_JB_JER, function (localIndex, health, prevX, prevY, prevScaleX, prevScaleY, x, y, scaleX, scaleY)
         local segments = health >> 8
 
@@ -344,13 +319,13 @@ hook_event(HOOK_MARIO_UPDATE, on_character_snore)
 local function jer_vanish_or_shell()
     local m = gMarioStates[0]
     if m.flags & MARIO_VANISH_CAP ~= 0 then
-        return SOUND_VANISH_CAP_JB_JER
+        return MUSIC_JB_VANISH
     end
     if m.flags & MARIO_WING_CAP ~= 0 then
-        return SOUND_WING_CAP_JB_JER
+        return MUSIC_JB_WING
     end
-    return SOUND_SHELL_JB_JER
+    return MUSIC_JB_SHELL
 end
 
-charSelect.character_add_sequence_replacement(CT_JB_JER, SEQ_EVENT_METAL_CAP, SOUND_METAL_CAP_JB_JER)
+charSelect.character_add_sequence_replacement(CT_JB_JER, SEQ_EVENT_METAL_CAP, MUSIC_JB_METAL)
 charSelect.character_add_sequence_replacement(CT_JB_JER, SEQ_EVENT_POWERUP, jer_vanish_or_shell)
