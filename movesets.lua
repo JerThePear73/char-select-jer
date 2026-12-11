@@ -42,7 +42,7 @@ local function pause_check()
     end
 end
 
-local gJerStates = {}
+gJerStates = {}
 for i = 0, MAX_PLAYERS - 1 do
     gPlayerSyncTable[i].hortActive = 0
     gPlayerSyncTable[i].jerHatState = 0
