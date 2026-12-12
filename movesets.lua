@@ -13,6 +13,7 @@ ACT_EVILSWAG_SHELL_RIDE = allocate_mario_action(ACT_GROUP_MOVING | ACT_FLAG_MOVI
 ACT_EVILSWAG_SHELL_JUMP = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_CONTROL_JUMP_HEIGHT | ACT_FLAG_RIDING_SHELL)
 ACT_HORT = allocate_mario_action(ACT_GROUP_AIRBORNE | ACT_FLAG_AIR | ACT_FLAG_CONTROL_JUMP_HEIGHT | ACT_FLAG_RIDING_SHELL | ACT_FLAG_INVULNERABLE)
 
+fuelMax = 0
 local ANGLE_QUEUE_SIZE = 9
 local SPIN_TIMER_SUCCESSFUL_INPUT = 4
 local fuelMaxInc = 100
@@ -406,12 +407,56 @@ local function act_boost(m)
 
     m.marioBodyState.handState = MARIO_HAND_OPEN
 
-    if m.actionTimer <= 7 then
+    if m.actionState == 0 then
+        set_mario_animation(m, MARIO_ANIM_DOUBLE_JUMP_FALL)
         smlua_anim_util_set_animation(m.marioObj, "jb_anim_boost_start")
-        if m.actionTimer == 7 then
+        m.marioObj.header.gfx.angle.y = m.faceAngle.y
+        if m.actionTimer >= 7 then
             set_mario_particle_flags(m, PARTICLE_VERTICAL_STAR, 0)
+            m.actionState = 2
+        elseif m.input & INPUT_Z_DOWN ~= 0 and m.pos.y <= (m.floorHeight + 50) then
+            m.actionTimer = -1
+            m.actionState = 1
         end
-    else
+    elseif m.actionState == 1 then
+        set_mario_animation(m, MARIO_ANIM_DOUBLE_JUMP_FALL)
+        smlua_anim_util_set_animation(m.marioObj, "jb_anim_boost_charge")
+        m.marioBodyState.handState = MARIO_HAND_FISTS
+        m.pos.y = m.floorHeight + 1
+        m.marioObj.header.gfx.pos.y = m.floorHeight + 1
+        if m.actionTimer == 0 then
+            e.boostSpeed = 0
+        elseif m.actionTimer > 0 and e.boostSpeed <= 99.5 then
+            e.boostSpeed = e.boostSpeed + 1
+            m.forwardVel = e.boostSpeed
+            if m.actionTimer % 4 == 0 then
+                e.fuel = e.fuel - 1
+            end
+            play_sound_with_freq_scale(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject, e.boostSpeed/100)
+            local trailX = m.pos.x + (-40 * sins(m.faceAngle.y))
+            local trailZ = m.pos.z + (-40 * coss(m.faceAngle.y))
+            spawn_non_sync_object(id_bhvShrinkParticle, E_MODEL_RED_FLAME, trailX, m.pos.y + 80, trailZ, function(o)
+                o.oBehParams    = 2
+                o.oMoveAngleYaw = m.faceAngle.y + 0x8000 + math.random(-0x2000, 0x2000)
+                o.oForwardVel   = 40
+                o.oVelY         = -5
+            end)
+        end
+        if m.input & INPUT_Z_DOWN == 0 then
+            play_sound_with_freq_scale(SOUND_OBJ_CANNON4, m.marioObj.header.gfx.cameraToObject, 0.5)
+            set_mario_particle_flags(m, PARTICLE_VERTICAL_STAR, 0)
+            m.actionState = 2
+        end
+        if e.fuel <= 0 then
+            m.vel.y = 35
+            play_sound_with_freq_scale(SOUND_OBJ_CANNON4, m.marioObj.header.gfx.cameraToObject, 2)
+            set_mario_particle_flags(m, PARTICLE_MIST_CIRCLE, 0)
+            return set_mario_action(m, ACT_THROWN_FORWARD, 0)
+        end
+        if m.controller.buttonDown & L_TRIG == 0 or m.actionTimer > 120 then
+            return set_mario_action(m, ACT_FORWARD_GROUND_KB, 0)
+        end
+    elseif m.actionState == 2 then
         play_sound(SOUND_AIR_BOWSER_SPIT_FIRE, m.marioObj.header.gfx.cameraToObject)
         jerDoBoostParticles(m,
                 80,
@@ -432,42 +477,42 @@ local function act_boost(m)
         e.gfxY = approach_s16_symmetric(e.gfxY, val04, 3)
 
         set_anim_to_frame(m, (30 + e.gfxY))
-    end
 
-    local stepResult = common_air_action_step(m, ACT_BRAKING, MARIO_ANIM_DOUBLE_JUMP_FALL, AIR_STEP_CHECK_LEDGE_GRAB)
-    if stepResult == AIR_STEP_HIT_WALL then
-        if e.isKirby then
-            m.forwardVel = -50
-            return set_mario_action(m, ACT_FORWARD_ROLLOUT, 0)
+        local stepResult = common_air_action_step(m, ACT_BRAKING, MARIO_ANIM_DOUBLE_JUMP_FALL, AIR_STEP_CHECK_LEDGE_GRAB)
+        if stepResult == AIR_STEP_HIT_WALL then
+            if e.isKirby then
+                m.forwardVel = -50
+                return set_mario_action(m, ACT_FORWARD_ROLLOUT, 0)
+            end
+            return set_mario_action(m, ACT_AIR_HIT_WALL, 0)
+        elseif stepResult == AIR_STEP_GRABBED_LEDGE then
+            m.marioObj.header.gfx.animInfo.animID = -1
         end
-        return set_mario_action(m, ACT_AIR_HIT_WALL, 0)
-    elseif stepResult == AIR_STEP_GRABBED_LEDGE then
-        m.marioObj.header.gfx.animInfo.animID = -1
-    end
 
-    if e.boostSpeed < 30 then
-        e.boostSpeed = 30
-    elseif e.boostSpeed < 73 then
-        e.boostSpeed = e.boostSpeed + 1
-    end
+        if e.boostSpeed < 30 then
+            e.boostSpeed = 30
+        elseif e.boostSpeed < 73 then
+            e.boostSpeed = e.boostSpeed + 1
+        end
 
-    m.vel.y = math.clamp((m.vel.y + 3), -20, 0)
-    --e.boostSpeed = math.clamp((e.boostSpeed + 1), 30, metalCheck and 100 or 73)
-    m.faceAngle.y = approach_s16_symmetric(m.faceAngle.y, m.intendedYaw, 0x200)
-    m.marioObj.header.gfx.pos.y = m.pos.y - 50
-    m.peakHeight = m.pos.y
-    e.fuel = e.fuel - 1
+        m.vel.y = math.clamp((m.vel.y + 3), -20, 0)
+        --e.boostSpeed = math.clamp((e.boostSpeed + 1), 30, metalCheck and 100 or 73)
+        m.faceAngle.y = approach_s16_symmetric(m.faceAngle.y, m.intendedYaw, 0x200)
+        m.marioObj.header.gfx.pos.y = m.pos.y - 50
+        m.peakHeight = m.pos.y
+        e.fuel = e.fuel - 1
 
-    if m.pos.y < (m.waterLevel + 50) then
-        m.pos.y = m.waterLevel + 50
-        m.vel.y = 0
-        spawn_non_sync_object(id_bhvWaterSplash, E_MODEL_WATER_SPLASH, m.pos.x, m.waterLevel, m.pos.z, function(oSplash)
-        end)
-        spawn_non_sync_object(id_bhvWaterSplash, E_MODEL_WATER_SPLASH, m.pos.x - m.vel.x*0.5, m.waterLevel, m.pos.z - m.vel.z*0.5, function(oSplash)
-        end)
-    elseif m.pos.y < (m.floorHeight + 50) then
-        m.pos.y = m.floorHeight + 50
-        m.vel.y = 0
+        if m.pos.y < (m.waterLevel + 50) then
+            m.pos.y = m.waterLevel + 50
+            m.vel.y = 0
+            spawn_non_sync_object(id_bhvWaterSplash, E_MODEL_WATER_SPLASH, m.pos.x, m.waterLevel, m.pos.z, function(oSplash)
+            end)
+            spawn_non_sync_object(id_bhvWaterSplash, E_MODEL_WATER_SPLASH, m.pos.x - m.vel.x*0.5, m.waterLevel, m.pos.z - m.vel.z*0.5, function(oSplash)
+            end)
+        elseif m.pos.y < (m.floorHeight + 50) then
+            m.pos.y = m.floorHeight + 50
+            m.vel.y = 0
+        end
     end
 
     if m.controller.buttonDown & L_TRIG == 0 or e.fuel == 0 then
@@ -1291,9 +1336,11 @@ local function bhv_force_stomp_bully(m, e, o, state)
             --    jerComboAdd(m, e, 0, 5, "", 0, false)
             --    return "Glidin' on Justice"
             --end
-        --elseif m.actionArg == 1 then
+        --else
+        if m.actionArg == 1 then
             return "EVICTION NOTICE"
-        --end
+        end
+        return "Glidin' on Justice"
     end
 end
 
@@ -1577,6 +1624,7 @@ local function jb_update(m)
         [ACT_DASH]              = {dash = false,                boost = true,                   jernado = true,                 trick = true                },
         [ACT_WALKING]           = {dash = false,                boost = true,                   jernado = false,                trick = false               },
         [ACT_IDLE]              = {dash = false,                boost = true,                   jernado = false,                trick = false               },
+        [ACT_PANTING]           = {dash = false,                boost = true,                   jernado = false,                trick = false               },
         [ACT_GROUND_POUND]      = {dash = false,                boost = false,                  jernado = true,                 trick = false               },
         [ACT_BUTT_SLIDE_AIR]    = {dash = false,                boost = false,                  jernado = false,                trick = true                },
         [ACT_FORCE_STOMP]       = {dash = (m.actionTimer > 12), boost = (m.actionTimer > 12),   jernado = (m.actionTimer > 12), trick = (m.actionTimer > 12)},

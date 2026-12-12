@@ -70,8 +70,6 @@ JB_HAT_STATE_OFF  = 0
 JB_HAT_STATE_HEAD = 1
 JB_HAT_STATE_HAND = 2
 
-fuelMax = 0
-
 function pause_check()
     local m = gMarioStates[0]
     if is_game_paused() or _G.charSelect.is_menu_open() then
